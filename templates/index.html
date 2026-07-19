@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>L2 Real-Time Order Book</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen p-8 font-mono">
+    <div class="max-w-5xl mx-auto">
+        <header class="border-b border-gray-800 pb-4 mb-8">
+            <h1 class="text-2xl font-bold tracking-wider text-emerald-400">⚡ HIGH-PERFORMANCE ORDER MATCHING ENGINE</h1>
+            <p class="text-xs text-gray-400 mt-1">C++ Core Engine connected via Python ctypes Memory Layer</p>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <!-- Order Form Panel -->
+            <div class="bg-gray-900 border border-gray-800 p-6 rounded-lg h-fit">
+                <h2 class="text-lg font-bold mb-4 border-b border-gray-800 pb-2 text-gray-300">Order Routing</h2>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">Order ID</label>
+                        <input type="number" id="orderId" value="101" class="w-full bg-gray-950 border border-gray-800 rounded p-2 text-sm text-emerald-400 focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">Price (Fixed-point, e.g. 100)</label>
+                        <input type="number" id="price" value="100" class="w-full bg-gray-950 border border-gray-800 rounded p-2 text-sm text-emerald-400 focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">Quantity</label>
+                        <input type="number" id="quantity" value="10" class="w-full bg-gray-950 border border-gray-800 rounded p-2 text-sm text-emerald-400 focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <div class="grid grid-cols-2 gap-4 pt-2">
+                        <button onclick="submitOrder(true)" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 rounded text-sm transition">BUY</button>
+                        <button onclick="submitOrder(false)" class="bg-rose-600 hover:bg-rose-500 text-white font-bold py-2 rounded text-sm transition">SELL</button>
+                    </div>
+                </div>
+
+                <h2 class="text-lg font-bold mt-8 mb-4 border-b border-gray-800 pb-2 text-gray-300">Order Cancellation</h2>
+                <div class="flex gap-2">
+                    <input type="number" id="cancelId" placeholder="ID" class="w-full bg-gray-950 border border-gray-800 rounded p-2 text-sm text-rose-400 focus:outline-none focus:border-rose-500">
+                    <button onclick="cancelOrder()" class="bg-gray-800 hover:bg-gray-700 text-rose-400 border border-rose-900/50 font-bold px-4 rounded text-sm transition">CANCEL</button>
+                </div>
+            </div>
+
+            <!-- Order Book Visualizer -->
+            <div class="md:grid-cols-1 md:col-span-2 bg-gray-900 border border-gray-800 p-6 rounded-lg">
+                <h2 class="text-lg font-bold mb-4 border-b border-gray-800 pb-2 text-gray-300">L2 Order Book Depth</h2>
+                
+                <div class="space-y-6">
+                    <!-- Asks (Sells) -->
+                    <div>
+                        <h3 class="text-xs text-rose-400 uppercase font-bold tracking-wider mb-2">Asks (Offers)</h3>
+                        <div class="bg-gray-950 rounded border border-gray-900 overflow-hidden">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-gray-900 text-gray-400 uppercase font-bold border-b border-gray-800">
+                                    <tr><th class="p-2">Price</th><th class="p-2 text-right">Volume</th></tr>
+                                </thead>
+                                <tbody id="asksBook"><tr class="text-gray-500"><td class="p-2" colspan="2">No active asks</td></tr></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Bids (Buys) -->
+                    <div>
+                        <h3 class="text-xs text-emerald-400 uppercase font-bold tracking-wider mb-2">Bids (Orders)</h3>
+                        <div class="bg-gray-950 rounded border border-gray-900 overflow-hidden">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-gray-900 text-gray-400 uppercase font-bold border-b border-gray-800">
+                                    <tr><th class="p-2">Price</th><th class="p-2 text-right">Volume</th></tr>
+                                </thead>
+                                <tbody id="bidsBook"><tr class="text-gray-500"><td class="p-2" colspan="2">No active bids</td></tr></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Bulletproof HTTP Polling instead of WebSockets
+        async function fetchBook() {
+            try {
+                const response = await fetch('/api/book');
+                const data = await response.json();
+                renderBook('bidsBook', data.bids, 'text-emerald-400');
+                renderBook('asksBook', data.asks, 'text-rose-400');
+            } catch (error) {
+                console.error("Failed to fetch book:", error);
+            }
+        }
+
+        // Fetch data every 500ms
+        setInterval(fetchBook, 500);
+        fetchBook(); // Load immediately on start
+
+        function renderBook(elementId, levels, colorClass) {
+            const tbody = document.getElementById(elementId);
+            if (!levels || levels.length === 0) {
+                tbody.innerHTML = `<tr class="text-gray-500"><td class="p-2" colspan="2">Empty Book Depth</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = levels.map(lvl => `
+                <tr class="border-b border-gray-900/50 hover:bg-gray-900 transition">
+                    <td class="p-2 font-bold ${colorClass}">${lvl.price}</td>
+                    <td class="p-2 text-right font-bold text-gray-300">${lvl.quantity}</td>
+                </tr>
+            `).join('');
+        }
+
+        async function submitOrder(isBuy) {
+            const order = {
+                id: parseInt(document.getElementById('orderId').value),
+                price: parseInt(document.getElementById('price').value),
+                quantity: parseInt(document.getElementById('quantity').value),
+                is_buy: isBuy
+            };
+            await fetch('/api/order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(order)
+            });
+            // Increment order ID fields automatically to facilitate rapid manual tests
+            document.getElementById('orderId').value = order.id + 1;
+        }
+
+        async function cancelOrder() {
+            const id = document.getElementById('cancelId').value;
+            if (!id) return;
+            await fetch(`/api/cancel/${id}`, { method: 'POST' });
+        }
+    </script>
+</body>
+</html>
